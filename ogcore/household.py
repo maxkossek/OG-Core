@@ -163,9 +163,10 @@ def get_bq(BQ, j, p, method):
                 bq = (p.zeta[:, j] * BQ) / (p.lambdas[j] * p.omega_SS)
             else:
                 len_T = BQ.shape[0]
+                lambda_j = p.lambda_path[:len_T, j].reshape(len_T, 1)
                 bq = (
                     np.reshape(p.zeta[:, j], (1, p.S)) * BQ.reshape((len_T, 1))
-                ) / (p.lambdas[j] * p.omega[:len_T, :])
+                ) / (lambda_j * p.omega[:len_T, :])
         else:
             if method == "SS":
                 bq = (p.zeta * BQ) / (
@@ -173,21 +174,20 @@ def get_bq(BQ, j, p, method):
                 )
             else:
                 len_T = BQ.shape[0]
+                lambda_tp = p.lambda_path[:len_T, :].reshape(len_T, 1, p.J)
                 bq = (
                     np.reshape(p.zeta, (1, p.S, p.J))
                     * utils.to_timepath_shape(BQ)
-                ) / (
-                    p.lambdas.reshape((1, 1, p.J))
-                    * p.omega[:len_T, :].reshape((len_T, p.S, 1))
-                )
+                ) / (lambda_tp * p.omega[:len_T, :].reshape((len_T, p.S, 1)))
     else:
         if j is not None:
             if method == "SS":
                 bq = np.tile(BQ[j], p.S) / p.lambdas[j]
             if method == "TPI":
                 len_T = BQ.shape[0]
+                lambda_j = p.lambda_path[:len_T, j]
                 bq = np.tile(
-                    np.reshape(BQ[:, j] / p.lambdas[j], (len_T, 1)), (1, p.S)
+                    np.reshape(BQ[:, j] / lambda_j, (len_T, 1)), (1, p.S)
                 )
         else:
             if method == "SS":
@@ -195,7 +195,8 @@ def get_bq(BQ, j, p, method):
                 bq = np.tile(np.reshape(BQ_per, (1, p.J)), (p.S, 1))
             if method == "TPI":
                 len_T = BQ.shape[0]
-                BQ_per = BQ / p.lambdas.reshape(1, p.J)
+                lambda_tp = p.lambda_path[:len_T, :]
+                BQ_per = BQ / lambda_tp
                 bq = np.tile(np.reshape(BQ_per, (len_T, 1, p.J)), (1, p.S, 1))
     return bq
 
@@ -224,8 +225,9 @@ def get_tr(TR, j, p, method):
             tr = (p.eta[-1, :, j] * TR) / (p.lambdas[j] * p.omega_SS)
         else:
             len_T = TR.shape[0]
+            lambda_j = p.lambda_path[:len_T, j].reshape(len_T, 1)
             tr = (p.eta[:len_T, :, j] * TR.reshape((len_T, 1))) / (
-                p.lambdas[j] * p.omega[:len_T, :]
+                lambda_j * p.omega[:len_T, :]
             )
     else:
         if method == "SS":
@@ -234,9 +236,9 @@ def get_tr(TR, j, p, method):
             )
         else:
             len_T = TR.shape[0]
+            lambda_tp = p.lambda_path[:len_T, :].reshape(len_T, 1, p.J)
             tr = (p.eta[:len_T, :, :] * utils.to_timepath_shape(TR)) / (
-                p.lambdas.reshape((1, 1, p.J))
-                * p.omega[:len_T, :].reshape((len_T, p.S, 1))
+                lambda_tp * p.omega[:len_T, :].reshape((len_T, p.S, 1))
             )
 
     return tr
@@ -266,8 +268,9 @@ def get_rm(RM, j, p, method):
             rm = (p.eta_RM[-1, :, j] * RM) / (p.lambdas[j] * p.omega_SS)
         else:
             len_T = RM.shape[0]
+            lambda_j = p.lambda_path[:len_T, j].reshape(len_T, 1)
             rm = (p.eta_RM[:len_T, :, j] * RM.reshape((len_T, 1))) / (
-                p.lambdas[j] * p.omega[:len_T, :]
+                lambda_j * p.omega[:len_T, :]
             )
     else:
         if method == "SS":
@@ -276,9 +279,9 @@ def get_rm(RM, j, p, method):
             )
         else:
             len_T = RM.shape[0]
+            lambda_tp = p.lambda_path[:len_T, :].reshape(len_T, 1, p.J)
             rm = (p.eta_RM[:len_T, :, :] * utils.to_timepath_shape(RM)) / (
-                p.lambdas.reshape((1, 1, p.J))
-                * p.omega[:len_T, :].reshape((len_T, p.S, 1))
+                lambda_tp * p.omega[:len_T, :].reshape((len_T, p.S, 1))
             )
 
     return rm

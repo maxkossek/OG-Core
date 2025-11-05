@@ -40,10 +40,11 @@ def get_L(n, p, method):
         )
         L = L_presum.sum()
     elif method == "TPI":
-        L_presum = (n * (p.e * np.squeeze(p.lambdas))) * np.tile(
-            np.reshape(p.omega[: p.T, :], (p.T, p.S, 1)), (1, 1, p.J)
-        )
-        L = L_presum.sum(1).sum(1)
+        lambda_path = p.lambda_path[: p.T, :].reshape(p.T, 1, p.J)
+        e = p.e[: p.T, :, :]
+        omega = p.omega[: p.T, :].reshape(p.T, p.S, 1)
+        L_presum = n * e * lambda_path * omega
+        L = L_presum.sum(axis=2).sum(axis=1)
     return L
 
 
@@ -85,9 +86,10 @@ def get_I(b_splus1, K_p1, K, p, method):
         imm_shift = np.append(
             p.imm_rates[: p.T, 1:], np.zeros((p.T, 1)), axis=1
         )
+        lambda_path = p.lambda_path[: p.T, :].reshape(p.T, 1, p.J)
         part2 = (
             (
-                (b_splus1 * np.squeeze(p.lambdas))
+                (b_splus1 * lambda_path)
                 * np.tile(
                     np.reshape(imm_shift * omega_shift, (p.T, p.S, 1)),
                     (1, 1, p.J),
@@ -145,14 +147,15 @@ def get_B(b, p, method, preTP):
         B = B_presum.sum()
         B /= 1.0 + pop_growth_rate
     elif method == "TPI":
-        part1 = (b * np.squeeze(p.lambdas)) * np.tile(
+        lambda_path = p.lambda_path[: p.T, :].reshape(p.T, 1, p.J)
+        part1 = (b * lambda_path) * np.tile(
             np.reshape(p.omega[: p.T, :], (p.T, p.S, 1)), (1, 1, p.J)
         )
         omega_shift = np.append(p.omega[: p.T, 1:], np.zeros((p.T, 1)), axis=1)
         imm_shift = np.append(
             p.imm_rates[: p.T, 1:], np.zeros((p.T, 1)), axis=1
         )
-        part2 = (b * np.squeeze(p.lambdas)) * np.tile(
+        part2 = (b * lambda_path) * np.tile(
             np.reshape(imm_shift * omega_shift, (p.T, p.S, 1)), (1, 1, p.J)
         )
         B_presum = part1 + part2
@@ -210,11 +213,13 @@ def get_BQ(r, b_splus1, j, p, method, preTP):
         )
 
         if j is not None:
-            BQ_presum = (b_splus1 * p.lambdas[j]) * (pop * rho)
+            lambda_j = p.lambda_path[: p.T, j].reshape(p.T, 1)
+            BQ_presum = (b_splus1 * lambda_j) * (pop * rho)
             BQ = BQ_presum.sum(1)
             BQ *= (1.0 + r) / (1.0 + p.g_n[: p.T])
         else:
-            BQ_presum = (b_splus1 * np.squeeze(p.lambdas)) * np.tile(
+            lambda_path = p.lambda_path[: p.T, :].reshape(p.T, 1, p.J)
+            BQ_presum = (b_splus1 * lambda_path) * np.tile(
                 np.reshape(pop * rho, (p.T, p.S, 1)), (1, 1, p.J)
             )
             BQ = BQ_presum.sum(1)
@@ -306,16 +311,9 @@ def get_C(c, p, method):
             .sum(-1)
         )
     elif method == "TPI":
-        aggC = (
-            (
-                (c * np.squeeze(p.lambdas))
-                * np.tile(
-                    np.reshape(p.omega[: p.T, :], (p.T, p.S, 1)), (1, 1, p.J)
-                )
-            )
-            .sum(-1)
-            .sum(-1)
-        )
+        lambda_path = p.lambda_path[: p.T, :].reshape(p.T, 1, p.J)
+        omega = p.omega[: p.T, :].reshape(p.T, p.S, 1)
+        aggC = (c * lambda_path * omega).sum(-1).sum(-1)
     return aggC
 
 
@@ -417,7 +415,8 @@ def revenue(
             np.tile(p.io_matrix.reshape(1, p.I, p.M), (p.T, 1, 1))
             * np.tile(p_m[: p.T, :].reshape(p.T, 1, p.M), (1, p.I, 1))
         ).sum(axis=2)
-        pop_weights = np.squeeze(p.lambdas) * np.tile(
+        lambda_path = p.lambda_path[: p.T, :].reshape(p.T, 1, p.J)
+        pop_weights = lambda_path * np.tile(
             np.reshape(p.omega[: p.T, :], (p.T, p.S, 1)), (1, 1, p.J)
         )
         iit_payroll_tax_revenue = (

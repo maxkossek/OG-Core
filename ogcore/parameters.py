@@ -80,12 +80,16 @@ class Specifications(paramtools.Parameters):
             )
             raise ValueError(err_msg)
 
-        # reshape lambdas
-        self.lambdas = self.lambdas.reshape(self.lambdas.shape[0], 1)
         # cast integers as integers
         self.S = int(self.S)
         self.T = int(self.T)
-        self.J = len(self.lambdas)
+
+        # reshape lambdas to allow either a single vector or a full time path
+        lam_raw = np.asarray(self.lambdas, dtype=float)
+        self.lambda_path = self._format_lambda_path(lam_raw)
+        # store steady-state lambdas as column vector for backward compatibility
+        self.lambdas = self.lambda_path[-1].reshape(self.lambda_path.shape[1], 1)
+        self.J = self.lambda_path.shape[1]
 
         # get parameters of elliptical utility function
         self.b_ellipse, self.upsilon = elliptical_u_est.estimation(
@@ -448,13 +452,86 @@ class Specifications(paramtools.Parameters):
                         del revision[item]
             except (KeyError, TypeError):
                 pass
+        lambda_path_revision = None
+        if isinstance(revision, dict):
+            try:
+                lam_candidate = np.asarray(revision["lambdas"], dtype=float)
+                if lam_candidate.ndim == 2 and lam_candidate.shape[0] > 1:
+                    lambda_path_revision = lam_candidate.copy()
+                    del revision["lambdas"]
+                elif lam_candidate.ndim == 2 and lam_candidate.shape[1] == 1:
+                    revision["lambdas"] = lam_candidate.reshape(
+                        lam_candidate.shape[0]
+                    ).tolist()
+            except (KeyError, TypeError, ValueError):
+                pass
         self.adjust(revision, raise_errors=raise_errors)
         # put tax values skipped over in the adjust method back in so
         # they are in the parameters class.
         if tax_update_dict != {}:
             for key, value in tax_update_dict.items():
                 setattr(self, key, value)
+        if lambda_path_revision is not None:
+            if self.lambdas.shape[0] != lambda_path_revision.shape[1]:
+                raise ValueError(
+                    "lambda path column count must match existing number of ability types."
+                )
+            self.lambdas = lambda_path_revision[-1].reshape(
+                lambda_path_revision.shape[1], 1
+            )
         self.compute_default_params()
+        if lambda_path_revision is not None:
+            self.lambda_path = self._format_lambda_path(lambda_path_revision)
+            self.lambdas = self.lambda_path[-1].reshape(self.lambda_path.shape[1], 1)
+            self.J = self.lambda_path.shape[1]
+
+    def _format_lambda_path(self, lam_raw):
+        """
+        Ensure lambdas are stored as a (T+S, J) array representing the full path.
+
+        Args:
+            lam_raw (array_like): raw lambdas from parameters/revisions
+
+        Returns:
+            np.ndarray: array of shape (T+S, J) with rows normalized to sum to 1.
+        """
+
+        lam = np.asarray(lam_raw, dtype=float)
+        if lam.ndim == 0:
+            raise ValueError("lambdas must be at least one-dimensional.")
+
+        # handle common input shapes: (J,), (J,1), (1,J), or (T+S, J)
+        if lam.ndim == 1:
+            lam_rows = lam.reshape(1, -1)
+        elif lam.ndim == 2:
+            if lam.shape[1] == 1 and lam.shape[0] > 1:
+                lam_rows = lam.reshape(1, lam.shape[0])
+            else:
+                lam_rows = lam
+        else:
+            raise ValueError(
+                f"lambdas must have 1 or 2 dimensions; received shape {lam.shape}."
+            )
+
+        rows, cols = lam_rows.shape
+        expected_rows = self.T + self.S
+
+        if rows == 1:
+            lam_path = np.tile(lam_rows, (expected_rows, 1))
+        elif rows == expected_rows:
+            lam_path = lam_rows
+        else:
+            raise ValueError(
+                "lambdas must either be a single ability distribution or a "
+                f"time path with {expected_rows} rows (got {rows})."
+            )
+
+        row_sums = lam_path.sum(axis=1, keepdims=True)
+        if np.any(row_sums <= 0.0):
+            raise ValueError("Each row of lambdas must sum to a positive value.")
+
+        lam_path = lam_path / row_sums
+        return lam_path
 
 
 def revision_warnings_errors(spec_revision):

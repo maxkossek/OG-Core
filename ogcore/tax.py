@@ -475,24 +475,30 @@ def bequest_tax_liab(r, b, bq, t, j, method, p):
         T_BQ (Numpy array): bequest tax liability for each household
 
     """
-    if j is not None:
-        lambdas = p.lambdas[j]
-        if method == "TPI":
-            if b.ndim == 2:
-                r = r.reshape(r.shape[0], 1)
-    else:
-        lambdas = np.transpose(p.lambdas)
-        if method == "TPI":
-            r = utils.to_timepath_shape(r)
-
     if method == "SS":
         T_BQ = p.tau_bq[-1] * bq
     elif method == "TPI":
+        if j is not None:
+            if b.ndim == 2:
+                r = r.reshape(r.shape[0], 1)
+            lambda_slice = p.lambda_path[t : t + r.shape[0], j]
+        else:
+            r = utils.to_timepath_shape(r)
+            lambda_slice = p.lambda_path[t : t + r.shape[0], :]
         length = r.shape[0]
         if len(b.shape) == 1:
             T_BQ = p.tau_bq[t : t + length] * bq
         elif len(b.shape) == 2:
-            T_BQ = p.tau_bq[t : t + length].reshape(length, 1) * bq / lambdas
+            if j is not None:
+                T_BQ = (
+                    p.tau_bq[t : t + length].reshape(length, 1)
+                    * bq
+                    / lambda_slice.reshape(length, 1)
+                )
+            else:
+                T_BQ = (
+                    p.tau_bq[t : t + length].reshape(length, 1) * bq
+                ) / lambda_slice
         else:
             T_BQ = p.tau_bq[t : t + length].reshape(length, 1, 1) * bq
     elif method == "TPI_scalar":

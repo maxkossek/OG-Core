@@ -47,6 +47,27 @@ def test_get_L(n, p, method, expected):
     assert np.allclose(L, expected)
 
 
+def test_get_L_timevarying_lambda_path():
+    """
+    Ensure get_L respects a time-varying ability distribution path.
+    """
+    spec = copy.deepcopy(p)
+    lam_path = np.tile(np.array([0.6, 0.4]), (spec.T + spec.S, 1))
+    lam_path[: spec.T, 0] = np.linspace(0.55, 0.75, spec.T)
+    lam_path[: spec.T, 1] = 1.0 - lam_path[: spec.T, 0]
+    spec.lambda_path = spec._format_lambda_path(lam_path)
+    spec.lambdas = spec.lambda_path[-1].reshape(spec.J, 1)
+
+    n_path = np.ones((spec.T, spec.S, spec.J))
+    L = aggr.get_L(n_path, spec, "TPI")
+
+    lambda_slice = spec.lambda_path[: spec.T, :].reshape(spec.T, 1, spec.J)
+    omega = spec.omega[: spec.T, :].reshape(spec.T, spec.S, 1)
+    expected = (n_path * spec.e[: spec.T] * lambda_slice * omega).sum(2).sum(1)
+
+    assert np.allclose(L, expected)
+
+
 p = Specifications()
 rho_vec = np.zeros((1, 40))
 rho_vec[0, -1] = 1.0
